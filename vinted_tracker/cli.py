@@ -8,16 +8,19 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import subprocess
+import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
 from .config import ROOT, load_config
 from .pipeline import run_scan
-from .storage import FIRST_SEEN_PATH, PREVIOUS_PATH, SNAPSHOT_PATH, save_scan
+from .storage import FIRST_SEEN_PATH, PREVIOUS_PATH, SNAPSHOT_PATH, previous_ids, save_scan
 
 log = logging.getLogger("vinted_tracker")
 
@@ -59,24 +62,52 @@ def main(argv=None):
         s.add_argument("--push", action="store_true", help="git commit + push du snapshot après chaque scan")
         if name == "scan":
             s.add_argument("--no-save", action="store_true")
+            s.add_argument("--json", default=None, help="export JSON pour l'app Claude (chemin)")
+            s.add_argument("--thumbs", default=None, help="dossier des miniatures pour l'app Claude")
+            s.add_argument("--progress-json", action="store_true",
+                           help="progression en lignes JSON sur la sortie standard (utilisé par l'app)")
         else:
             s.add_argument("--every", type=int, default=30, help="minutes entre deux scans")
     args = p.parse_args(argv)
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    as_json = getattr(args, "progress_json", False)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S",
+                        stream=sys.stderr if as_json else None)
     cfg = load_config(args.config) if args.config else load_config()
 
+    def emit(obj):
+        print(json.dumps(obj), flush=True)   # ASCII pur : aucun souci d'encodage de la console Windows
+
+    progress = (lambda m, f: emit({"progress": round(float(f), 3), "msg": m})) if as_json else None
+
     def one_scan(save=True):
-        df, used = run_scan(cfg, args.source, args.search)
-        _print_summary(df, used, args.top)
+        df, used = run_scan(cfg, args.source, args.search, progress=progress)
+        if not as_json:
+            _print_summary(df, used, args.top)
+        prev = previous_ids()          # lu AVANT d'enregistrer : sert à marquer les nouveautés
         if save:
             scan_id = save_scan(df, used)
-            print(f"\nScan {scan_id} enregistré (data/latest_scan.parquet)")
+            df["scan_id"] = scan_id
+            if not as_json:
+                print(f"\nScan {scan_id} enregistré (data/latest_scan.parquet)")
             if args.push:
                 _git_push()
+        if getattr(args, "json", None):
+            from .app_export import export_for_app
+            counts = export_for_app(df, used, cfg, Path(args.json),
+                                    Path(args.thumbs) if args.thumbs else None, prev,
+                                    progress or (lambda m, f: None))
+            if as_json:
+                emit({"done": True, "source": used, **counts})
 
     if args.cmd == "scan":
-        one_scan(save=not args.no_save)
+        try:
+            one_scan(save=not args.no_save)
+        except Exception as e:
+            if as_json:
+                emit({"error": str(e)})
+                sys.exit(1)
+            raise
         return
     while True:   # watch
         try:

@@ -32,6 +32,17 @@ les meilleures opportunités dans un dashboard Streamlit.
 
 ---
 
+## App Claude (app de bureau, recommandé)
+
+Le dossier `claude_app/` contient l'app « Vinted Tracker » publiée sur Claude. Installée depuis l'app Claude
+pour Windows/Mac (menu de l'artifact → *Installer comme app*), elle :
+- installe ce scanner sur le PC au premier lancement (Python 3.9+ requis : `~/vinted_tracker` + environnement `.venv`) ;
+- lance les scans **depuis ta connexion** (pas de blocage Vinted), toutes les 30 min tant qu'elle est ouverte ;
+- affiche les bonnes affaires avec photos, filtres, calculateur, et envoie une **notification** pour chaque nouvelle affaire ;
+- garde tout sur le disque (`data/app_scan.json`, `data/thumbs/`), historique compris.
+
+Commande utilisée par l'app : `python -m vinted_tracker scan --json data/app_scan.json --thumbs data/thumbs --progress-json`.
+
 ## Démarrage rapide (local)
 
 ```bash
@@ -88,6 +99,8 @@ vinted_tracker/
   llm_check.py              second avis Claude (optionnel, sur les cas « à vérifier »)
   storage.py                SQLite (historique) + snapshot Parquet (lu par l'app)
   pipeline.py · cli.py
+  app_export.py             export JSON + miniatures pour l'app Claude
+claude_app/index.html       l'app Claude (app de bureau)
 tests/                      28 tests (faux prix, arnaques, faux positifs, marge) — seules les
                             annonces fictives des tests vivent ici, jamais dans l'app
 ```

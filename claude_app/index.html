@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vinted Tracker</title>
+<meta name="claude:search" content="Application de bureau qui scanne les annonces Vinted sur l'ordinateur et repère les bonnes affaires à revendre, après frais et livraison. On y lance un scan, filtre par marge, ROI et demande, et ouvre les annonces. Tableau de bord sobre avec cartes d'annonces, chiffres clés et calculateur de marge, façon outil d'achat-revente.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8ecec);--ink2:light-dark(#4a5058,#a9b3b5);--mute:light-dark(#7a8088,#7f8b8e);--rule:light-dark(#dfe2e5,#243034);--soft:light-dark(#f3f5f5,#141e21);--teal:light-dark(#0b5d63,#5fb8bf);--tealbg:light-dark(#e3f0f0,#12302f);--good:light-dark(#006300,#6cc46c);--warn:light-dark(#7a5200,#f3c969);--warnbg:light-dark(#fff4d6,#2d2610);--bad:light-dark(#b42318,#ff8f85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+a{color:var(--teal)}button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);cursor:pointer}
+button.primary{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.scroll{overflow-x:auto}.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:3px solid var(--ink);app-region:drag}
+header .wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-block:16px}
+header button,header select{app-region:no-drag}
+.mark{width:40px;height:40px;flex:none}
+header h1{font-size:32px}
+#status{color:var(--ink2);font-size:14px;flex:1 1 260px}
+#status b{color:var(--ink)}
+#bar{height:4px;background:var(--soft);overflow:hidden}#bar>div{height:100%;width:0;background:var(--teal);transition:width .4s}
+</style>
+<header>
+  <div class="wrap">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#0b5d63"/><path d="M11 12h11l8 8-10 10-9-9z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="17" cy="17" r="2.2" fill="#fff"/></svg>
+    <h1>Vinted Tracker</h1>
+    <div id="status">Chargement…</div>
+    <button id="scanBtn" class="primary" disabled>Scanner maintenant</button>
+  </div>
+  <div id="bar"><div></div></div>
+</header>
+
+<style>
+#setup{padding:40px 0 56px;background:var(--soft);border-bottom:1px solid var(--rule)}
+#setup h2{font-size:40px;margin-bottom:10px}
+#setup p{max-width:68ch;color:var(--ink2)}
+.steps{list-style:none;padding:0;margin:22px 0;display:grid;gap:10px;max-width:760px}
+.steps li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.steps .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--soft);color:var(--mute)}
+.steps .ok .ic{background:var(--tealbg);color:var(--teal)}.steps .run .ic{background:var(--warnbg);color:var(--warn)}.steps .err .ic{background:var(--bad);color:#fff}
+.steps small{display:block;color:var(--mute)}
+#setupLog{max-width:760px;max-height:180px;overflow:auto;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:var(--ink2)}
+</style>
+<section id="setup" class="hide">
+  <div class="wrap">
+    <h2 id="setupTitle">Installer le scanner sur ce PC</h2>
+    <p id="setupText">L'app fait tourner le scanner Python sur ton ordinateur, depuis ta connexion : c'est ce qui lui permet de lire Vinted. Il faut l'installer une fois (environ 2 minutes).</p>
+    <ol class="steps" id="steps"></ol>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button id="setupBtn" class="primary">Installer le scanner</button>
+      <button id="installAppBtn" class="hide">Installer l'app</button>
+    </div>
+    <pre id="setupLog" class="hide"></pre>
+  </div>
+</section>
+
+<style>
+#app{padding-bottom:48px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding:18px 0;border-bottom:1px solid var(--rule)}
+.filters label{display:grid;gap:4px;font-size:13px;color:var(--ink2)}
+.filters select,.filters input[type=number]{min-height:40px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px}
+.filters input[type=number]{width:96px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.checks label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+.checks input{width:18px;height:18px;accent-color:var(--teal)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;border-bottom:1px solid var(--rule)}
+.figs div{padding:18px 18px 16px 0}
+.figs b{display:block;font:400 40px/1 "Libre Caslon Text",Georgia,serif;margin:6px 0 4px}
+.figs span{font-size:13px;color:var(--ink2)}.figs small{font-size:13px;color:var(--mute)}
+.figs .hl b{color:var(--teal)}
+nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--rule);margin-top:6px}
+nav.tabs button{border:0;border-radius:0;background:none;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--ink2);font-weight:500}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--teal)}
+.panel{padding-top:22px}
+.empty{padding:40px 0;color:var(--ink2);max-width:60ch}
+</style>
+<main id="app" class="hide">
+  <div class="wrap">
+    <div class="filters">
+      <label>Recherche<select id="fSearch"><option value="">Toutes</option></select></label>
+      <label>Catégorie<select id="fCat"><option value="">Toutes</option></select></label>
+      <label>Marge min. (€)<input id="fMargin" type="number" min="0" step="1"></label>
+      <label>ROI min. (%)<input id="fRoi" type="number" min="0" step="5"></label>
+      <label>Prix max. (€)<input id="fBudget" type="number" min="0" step="5" placeholder="—"></label>
+      <div class="checks">
+        <label><input type="checkbox" id="fNew"> Nouvelles seulement</label>
+        <label><input type="checkbox" id="fHot"> Forte demande</label>
+        <label><input type="checkbox" id="fReview" checked> Inclure « à vérifier »</label>
+        <label><input type="checkbox" id="fPro"> Micro-entrepreneur (12,3 %)</label>
+      </div>
+    </div>
+    <div class="figs" id="figs"></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="deals" aria-selected="true">Bonnes affaires</button>
+      <button role="tab" data-tab="market" aria-selected="false">Marché</button>
+      <button role="tab" data-tab="review" aria-selected="false">À vérifier</button>
+      <button role="tab" data-tab="calc" aria-selected="false">Calculateur</button>
+      <button role="tab" data-tab="settings" aria-selected="false">Réglages</button>
+    </nav>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
+.card{border:1px solid var(--rule);border-radius:12px;padding:14px;display:grid;gap:8px;align-content:start;background:var(--bg)}
+.card .top{display:grid;grid-template-columns:88px 1fr;gap:12px}
+.thumb{width:88px;height:88px;border-radius:8px;background:var(--soft);object-fit:cover;display:grid;place-items:center;color:var(--mute);font-weight:700;font-size:22px}
+.card h3{font:600 15px/1.3 Inter,sans-serif}
+.card .meta{font-size:12.5px;color:var(--mute);margin-top:3px}
+.new{display:inline-block;font-size:11px;font-weight:700;color:var(--teal);background:var(--tealbg);border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;color:var(--ink2)}
+.kv b{color:var(--ink);font-weight:600;text-align:right}
+.big{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--rule);padding-top:8px}
+.big strong{font:400 30px/1 "Libre Caslon Text",Georgia,serif;color:var(--good)}
+.big span{font-size:13px;color:var(--ink2)}
+.score{height:5px;background:var(--soft);border-radius:3px;overflow:hidden}.score div{height:100%;background:var(--teal)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute)}
+.foot a{font-weight:600;text-decoration:none}
+.warn{font-size:12.5px;color:var(--warn);background:var(--warnbg);padding:6px 8px;border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:28px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;color:var(--ink2);cursor:pointer;user-select:none}th[aria-sort]{color:var(--teal)}
+td.num,th.num{text-align:right}td.t{white-space:normal;min-width:220px}
+h2.sec{font-size:26px;margin:34px 0 4px}
+p.sub{color:var(--ink2);margin:0 0 8px}
+</style>
+    <section class="panel" id="p-deals"></section>
+
+<style>
+.mrow{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 120px;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.mrow .nm{font-weight:600;font-size:14px}.mrow .nm small{display:block;font-weight:400;color:var(--mute)}
+.strip{position:relative;height:30px;background:linear-gradient(to right,transparent calc(40% - 1px),var(--mute) calc(40% - 1px),var(--mute) 40%,transparent 40%)}
+.dot{position:absolute;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--mute);opacity:.45;border:2px solid var(--bg)}
+.dot.d{background:var(--teal);opacity:1;width:12px;height:12px;margin:-6px 0 0 -6px;z-index:1}
+.axis{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 120px;gap:14px;font-size:12px;color:var(--mute)}
+.axis div:nth-child(2){position:relative;height:18px}.axis div:nth-child(2) span{position:absolute;transform:translateX(-50%)}.axis div:nth-child(2) span:first-child{transform:none}.axis div:nth-child(2) span:last-child{transform:translateX(-100%)}
+@media(max-width:700px){.mrow,.axis{grid-template-columns:1fr}.axis div:first-child,.axis div:last-child{display:none}}
+</style>
+    <section class="panel hide" id="p-market"></section>
+    <section class="panel hide" id="p-review"></section>
+
+<style>
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:32px}
+@media(max-width:760px){.calc{grid-template-columns:1fr}}
+.calc label{display:grid;gap:4px;font-size:13px;color:var(--ink2);margin-bottom:12px}
+.calc input,.calc select{min-height:42px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px}
+.calc table{margin-top:0}.calc tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.res div{background:var(--soft);border-radius:10px;padding:12px}.res b{display:block;font:400 28px/1.1 "Libre Caslon Text",Georgia,serif}
+.res span{font-size:12.5px;color:var(--ink2)}
+</style>
+    <section class="panel hide" id="p-calc">
+      <div class="calc">
+        <div>
+          <label>Prix affiché de l'annonce (€)<input id="cPrice" type="number" min="0" step="1" value="25"></label>
+          <label>Taille du colis<select id="cSize"><option value="petit">Petit</option><option value="moyen" selected>Moyen</option><option value="grand">Grand</option></select></label>
+          <label>Prix auquel tu revends (€)<input id="cResale" type="number" min="0" step="1" value="55"></label>
+          <label>Marge visée (€)<input id="cTarget" type="number" min="0" step="1" value="8"></label>
+        </div>
+        <div><table id="cTable"></table><div class="res" id="cRes"></div></div>
+      </div>
+    </section>
+
+<style>
+.set{display:grid;gap:18px;max-width:760px}
+.set label{display:grid;gap:4px;font-size:13px;color:var(--ink2)}
+.set input,.set select{min-height:42px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px}
+.set .row{display:flex;gap:10px;flex-wrap:wrap}
+.set details{border-top:1px solid var(--rule);padding-top:12px}
+.set summary{cursor:pointer;font-weight:600}
+.set ol{padding-left:20px;color:var(--ink2)}
+#scanLog{max-height:220px;overflow:auto;background:var(--soft);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:var(--ink2)}
+</style>
+    <section class="panel hide" id="p-settings">
+      <div class="set">
+        <label>Dossier du scanner<input id="sRepo" type="text" spellcheck="false"></label>
+        <label>Scan automatique tant que l'app est ouverte
+          <select id="sInterval"><option value="0">Désactivé</option><option value="15">Toutes les 15 min</option><option value="30">Toutes les 30 min</option><option value="60">Toutes les heures</option></select></label>
+        <label>Notification Windows pour une nouvelle bonne affaire à partir de (€ de marge)
+          <input id="sNotify" type="number" min="0" step="1"></label>
+        <div class="row">
+          <button id="sSave" class="primary">Enregistrer</button>
+          <button id="sUpdate">Mettre à jour le scanner</button>
+          <button id="sOpen">Ouvrir le dossier</button>
+          <button id="sReinstall">Réinstaller</button>
+        </div>
+        <div id="sMsg" style="color:var(--ink2);font-size:14px"></div>
+        <details><summary>Journal du dernier scan</summary><pre id="scanLog">—</pre></details>
+        <details><summary>Comment l'app trouve une bonne affaire</summary>
+          <ol>
+            <li>Le scanner lit les annonces les plus récentes de chaque recherche (fichier <code>config.yaml</code> du dossier du scanner).</li>
+            <li>Il écarte et <b>n'affiche jamais</b> : faux prix (prix réel dans le texte, prix symbolique), arnaques (WhatsApp, PayPal, lien externe…), contrefaçons avouées, boîtes vides, vendeurs avec moins de 3 avis ou 3,5★ et moins.</li>
+            <li>Prix de marché : médiane des annonces du même modèle, même couleur, même taille, ramenées à « très bon état » (neuf étiqueté ×1,25 · neuf ×1,05 · bon état ×0,75 · satisfaisant ×0,5).</li>
+            <li>Revente estimée = médiane × état de l'article × 0,90 (les prix affichés ne sont pas les prix vendus).</li>
+            <li>Marge = revente − emballage − cotisations − (prix + 0,70 € + 5 % + livraison).</li>
+            <li>Demande : favoris de l'annonce vs annonces similaires, et favoris par heure depuis son apparition.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="outside" class="wrap hide" style="padding:56px 20px">
+  <h2 style="font-size:40px;margin-bottom:12px">Vinted Tracker est une app de bureau</h2>
+  <p style="max-width:62ch;color:var(--ink2)">Elle fait tourner le scanner sur ton ordinateur, depuis ta connexion, pour trouver les bonnes affaires Vinted après frais et livraison. Installe-la depuis l'app Claude pour Windows ou Mac, puis ouvre-la depuis tes applications.</p>
+  <button id="outsideBtn" class="primary hide" style="margin-top:12px">Installer l'app</button>
+  <p id="outsideMsg" style="color:var(--mute)"></p>
+</div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eurF = new Intl.NumberFormat("fr-FR", {style: "currency", currency: "EUR"});
+const eur0 = new Intl.NumberFormat("fr-FR", {style: "currency", currency: "EUR", maximumFractionDigits: 0});
+const num = v => (v === null || v === undefined || Number.isNaN(+v)) ? null : +v;
+const eur = (v, d = 2) => num(v) === null ? "—" : (d ? eurF : eur0).format(Math.abs(v) < 0.005 ? 0 : v);
+const pct = v => num(v) === null ? "—" : Math.round(v * 100) + " %";
+const REPO_URL = "https://github.com/e-lprunier/vinted_tracker";
+
+let desktop = null, win = false, home = "", sep = "/";
+let data = null, rows = [], running = false, proc = null, timer = null;
+const thumbs = new Map();
+let sortKey = "deal_score", sortDir = -1, tab = "deals";
+
+// ---------- réglages (gardés dans ce navigateur) ----------
+const defaults = {repo: "", interval: 30, notify: 15, f: {margin: null, roi: null, budget: null, search: "", cat: "", isNew: false, hot: false, review: true, pro: false}};
+let S = structuredClone(defaults);
+try { const raw = localStorage.getItem("vt.settings"); if (raw) S = {...defaults, ...JSON.parse(raw), f: {...defaults.f, ...(JSON.parse(raw).f || {})}}; } catch (e) {}
+const saveS = () => { try { localStorage.setItem("vt.settings", JSON.stringify(S)); } catch (e) {} };
+
+const J = (...p) => p.join(sep).replace(/[\\/]+/g, sep);
+const venvPy = () => win ? J(S.repo, ".venv", "Scripts", "python.exe") : J(S.repo, ".venv", "bin", "python");
+const q = p => `"${p}"`;
+
+// ---------- interface : état ----------
+function setStatus(html) { $("#status").innerHTML = html; }
+function setBar(f) { $("#bar>div").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; }
+function show(id, on) { $(id).classList.toggle("hide", !on); }
+
+function ago(iso) {
+  if (!iso) return "jamais";
+  const m = (Date.now() - new Date(iso).getTime()) / 60000;
+  if (m < 1) return "à l'instant";
+  if (m < 60) return `il y a ${Math.round(m)} min`;
+  if (m < 2880) return `il y a ${Math.round(m / 60)} h`;
+  return `il y a ${Math.round(m / 1440)} j`;
+}
+function idleStatus() {
+  if (running) return;
+  if (!data) { setStatus("Aucun scan pour l'instant."); return; }
+  const next = S.interval ? ` · prochain scan auto ${nextIn()}` : "";
+  setStatus(`Annonces mises à jour <b>${ago(data.generated_at)}</b> · ${data.counts.analysed} lues, ${data.counts.excluded} écartées${next}`);
+}
+function nextIn() {
+  if (!data) return "bientôt";
+  const m = S.interval - (Date.now() - new Date(data.generated_at).getTime()) / 60000;
+  return m <= 1 ? "dans 1 min" : `dans ${Math.ceil(m)} min`;
+}
+
+// ---------- calculs (mêmes formules que le scanner) ----------
+const clip = x => Math.max(0, Math.min(1, x || 0));
+function dealScore(r, demand) {
+  let s = 35 * clip((r.discount_vs_market || 0) / 0.6) + 25 * clip((r.margin || 0) / 30) + 15 * clip((r.roi || 0) / 1)
+        + 10 * clip((r.decote_neuf || 0) / 0.8) + 4 * clip(((r.liquidity || 2) - 1) / 2) + 6 * clip((demand || 0) / 3)
+        + (r.demand_level === "forte" ? 3 : 0) + 5 - 0.4 * (r.risk_score || 0);
+  return Math.max(0, Math.min(100, Math.round(s * 10) / 10));
+}
+function recompute() {
+  if (!data) { rows = []; return; }
+  const st = data.settings, f = st.fees, r = st.resale;
+  const social = S.f.pro ? 0.123 : (r.social_contributions_pct || 0);
+  const minM = num(S.f.margin) ?? st.min_margin_eur, minR = (num(S.f.roi) ?? st.min_roi * 100) / 100;
+  rows = data.listings.map(l => {
+    const o = {...l};
+    if (num(l.resale_price) !== null) {
+      o.resale_net = l.resale_price * (1 - (r.seller_commission_pct || 0) - social) - r.packaging_cost - r.boost_cost;
+      o.margin = o.resale_net - l.total_cost;
+      o.roi = o.margin / l.total_cost;
+      const ship = f.shipping[l.size_class] ?? f.shipping.moyen;
+      o.max_buy_price = Math.max(0, (o.resale_net - f.buyer_fee_fixed - ship - minM) / (1 + f.buyer_fee_pct));
+    }
+    const healthy = l.status === "ok" || l.status === "à vérifier";
+    o.is_deal = healthy && num(o.margin) !== null && o.margin >= minM && o.roi >= minR;
+    o.deal_score = healthy ? dealScore(o, l.demand_ratio) : 0;
+    return o;
+  });
+}
+function filtered() {
+  const f = S.f, b = num(f.budget);
+  return rows.filter(r => (!f.search || r.search_name === f.search) && (!f.cat || r.category === f.cat)
+    && (!f.isNew || r.is_new) && (!f.hot || r.demand_level === "forte") && (b === null || r.price <= b));
+}
+
+// ---------- miniatures (fichiers locaux -> data URL) ----------
+async function thumbURL(r) {
+  if (!r.thumb || !desktop?.fs) return null;
+  if (thumbs.has(r.thumb)) return thumbs.get(r.thumb);
+  try {
+    const b64 = await desktop.fs.readFile(J(S.repo, "data", "thumbs", r.thumb), "base64");
+    const mime = b64.startsWith("iVBOR") ? "image/png" : b64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
+    const url = `data:${mime};base64,${b64}`;
+    thumbs.set(r.thumb, url);
+    return url;
+  } catch (e) { thumbs.set(r.thumb, null); return null; }
+}
+async function fillThumbs(root) {
+  for (const el of root.querySelectorAll("[data-thumb]")) {
+    const r = rows.find(x => x.id === el.dataset.thumb);
+    const url = r && await thumbURL(r);
+    if (url) { const img = new Image(); img.className = "thumb"; img.alt = ""; img.src = url; el.replaceWith(img); }
+  }
+}
+
+// ---------- rendu ----------
+function demandTxt(r) {
+  const favs = r.favourites || 0;
+  const rate = num(r.fav_per_hour) ? ` · ${r.fav_per_hour.toFixed(1).replace(".", ",")}/h` : "";
+  return {forte: "Forte", moyenne: "Moyenne", faible: "Faible"}[r.demand_level]
+    ? `${{forte: "Forte", moyenne: "Moyenne", faible: "Faible"}[r.demand_level]} (${favs} favoris${rate})` : "—";
+}
+function sellerTxt(r) {
+  if (num(r.seller_rating) === null) return "—";
+  return `★ ${r.seller_rating.toFixed(1).replace(".", ",")}` + (num(r.seller_feedback_count) !== null ? ` (${r.seller_feedback_count} avis)` : "");
+}
+function card(r, warn) {
+  const initials = esc((r.search_name || "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase());
+  return `<article class="card">
+    <div class="top"><div class="thumb" data-thumb="${esc(r.id)}">${initials}</div>
+      <div><h3>${r.is_new ? '<span class="new">Nouveau</span>' : ""}${esc(r.title)}</h3>
+      <div class="meta">${esc(r.search_name)} · ${esc(r.condition || "état ?")}${r.size ? " · " + esc(r.size) : ""}</div></div></div>
+    <div class="kv"><span>Prix affiché</span><b>${eur(r.price)}</b></div>
+    <div class="kv"><span>Coût total (frais + port)</span><b>${eur(r.total_cost)}</b></div>
+    <div class="kv"><span>Revente estimée</span><b>${eur(r.resale_price)}</b></div>
+    <div class="kv"><span>Sous le marché</span><b>${pct(r.discount_vs_market)}</b></div>
+    ${num(r.decote_neuf) !== null ? `<div class="kv"><span>Décote vs neuf</span><b>${pct(r.decote_neuf)}</b></div>` : ""}
+    <div class="kv"><span>Comparé à</span><b>${esc(r.comps_n)} annonces · ${esc(r.comps_level || "—")}</b></div>
+    <div class="kv"><span>Demande</span><b>${esc(demandTxt(r))}</b></div>
+    <div class="kv"><span>Vendeur</span><b>${esc(sellerTxt(r))}</b></div>
+    <div class="kv"><span>Prix max. à payer</span><b>${eur(r.max_buy_price)}</b></div>
+    <div class="big"><span>Marge nette · ROI ${pct(r.roi)}</span><strong>+${eur(r.margin)}</strong></div>
+    <div class="score"><div style="width:${Math.round(r.deal_score)}%"></div></div>
+    <div class="foot"><span>Score ${Math.round(r.deal_score)}/100</span>${/^https:\/\//.test(r.url || "") ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Voir sur Vinted ↗</a>` : ""}</div>
+    ${warn && r.flags_text ? `<div class="warn">${esc(r.flags_text)}</div>` : ""}
+  </article>`;
+}
+const COLS = [["title", "Annonce"], ["search_name", "Recherche"], ["price", "Prix", 1], ["total_cost", "Coût total", 1], ["resale_price", "Revente", 1],
+  ["margin", "Marge", 1], ["roi", "ROI", 1], ["max_buy_price", "Prix max.", 1], ["favourites", "Favoris", 1], ["seller_rating", "Vendeur", 1], ["deal_score", "Score", 1]];
+function table(list) {
+  const s = [...list].sort((a, b) => ((a[sortKey] ?? -1e9) > (b[sortKey] ?? -1e9) ? 1 : (a[sortKey] ?? -1e9) < (b[sortKey] ?? -1e9) ? -1 : 0) * sortDir);
+  const fmt = (k, v, r) => ["price", "total_cost", "resale_price", "margin", "max_buy_price"].includes(k) ? eur(v)
+    : k === "roi" ? pct(v) : k === "seller_rating" ? esc(sellerTxt(r)) : k === "deal_score" ? Math.round(v) : esc(v ?? "—");
+  return `<div class="scroll"><table><thead><tr>${COLS.map(([k, l, n]) => `<th class="${n ? "num" : ""}" data-sort="${k}" ${k === sortKey ? `aria-sort="${sortDir > 0 ? "ascending" : "descending"}"` : ""}>${l}${k === sortKey ? (sortDir > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}<th></th></tr></thead>
+  <tbody>${s.map(r => `<tr>${COLS.map(([k, , n]) => `<td class="${n ? "num" : k === "title" ? "t" : ""}">${k === "title" && r.is_new ? '<span class="new">Nouveau</span>' : ""}${fmt(k, r[k], r)}</td>`).join("")}<td>${/^https:\/\//.test(r.url || "") ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function renderFigs(deals, list) {
+  const top = deals.slice(0, 10).reduce((a, r) => a + r.margin, 0);
+  const rois = deals.map(r => r.roi).sort((a, b) => a - b);
+  const med = rois.length ? rois[Math.floor(rois.length / 2)] : null;
+  const best = deals.reduce((a, r) => !a || r.margin > a.margin ? r : a, null);
+  const fresh = list.filter(r => r.is_new).length;
+  $("#figs").innerHTML = [
+    ["hl", "Bonnes affaires", deals.length, `marge ≥ ${num(S.f.margin) ?? data.settings.min_margin_eur} € · ROI ≥ ${num(S.f.roi) ?? data.settings.min_roi * 100} %`],
+    ["", "Marge potentielle", eur(top, 0), "sur les 10 meilleures"],
+    ["", "ROI médian", pct(med), "des bonnes affaires"],
+    ["", "Meilleure marge", best ? eur(best.margin, 0) : "—", best ? esc(best.search_name) : ""],
+    ["", "Annonces valides", list.length, fresh ? `dont ${fresh} nouvelles` : `${data.searches.length} recherches`],
+  ].map(([c, l, v, h]) => `<div class="${c}"><span>${l}</span><b>${v}</b><small>${h}</small></div>`).join("");
+}
+
+function render() {
+  if (!data) return;
+  recompute();
+  const list = filtered();
+  const deals = list.filter(r => r.is_deal && (S.f.review || r.status === "ok")).sort((a, b) => b.deal_score - a.deal_score);
+  renderFigs(deals, list);
+
+  const pd = $("#p-deals");
+  pd.innerHTML = deals.length
+    ? `<div class="grid">${deals.slice(0, 12).map(r => card(r, r.status === "à vérifier")).join("")}</div>
+       <h2 class="sec">Toutes les bonnes affaires</h2><p class="sub">Clique sur un en-tête pour trier. « Prix max. » = le prix à ne pas dépasser pour garder ta marge minimale.</p>${table(deals)}`
+    : `<p class="empty">Aucune bonne affaire avec ces critères. Baisse la marge ou le ROI minimum, ou relance un scan.</p>`;
+  fillThumbs(pd);
+
+  // marché
+  const by = new Map();
+  for (const r of list) if (num(r.ratio_to_median) !== null) (by.get(r.search_name) || by.set(r.search_name, []).get(r.search_name)).push(r);
+  const lines = [...by.entries()].sort((a, b) => b[1].filter(r => r.is_deal).length - a[1].filter(r => r.is_deal).length);
+  $("#p-market").innerHTML = lines.length ? `<h2 class="sec" style="margin-top:0">Où se place chaque annonce face à son marché</h2>
+    <p class="sub">Chaque point est une annonce valide ; le trait marque la médiane des annonces comparables (100 %). Les bonnes affaires, en couleur, sont à gauche. Survole un point pour le détail.</p>
+    <div class="axis"><div></div><div><span style="left:0">0 %</span><span style="left:40%">100 % = médiane</span><span style="left:100%">250 %</span></div><div></div></div>
+    ${lines.map(([name, rs]) => {
+      const meds = rs.map(r => r.comps_median).filter(v => num(v) !== null).sort((a, b) => a - b);
+      const med = meds.length ? meds[Math.floor(meds.length / 2)] : null;
+      return `<div class="mrow"><div class="nm">${esc(name)}<small>${rs.length} annonces · médiane ${eur(med, 0)}</small></div>
+      <div class="strip">${rs.map(r => `<span class="dot${r.is_deal ? " d" : ""}" style="left:${Math.min(100, Math.max(0, r.ratio_to_median * 40))}%" title="${esc(r.title)} — ${eur(r.price, 0)} (${Math.round(r.ratio_to_median * 100)} % de la médiane)${r.is_deal ? " · marge " + eur(r.margin, 0) : ""}"></span>`).join("")}</div>
+      <div style="font-size:13px;color:var(--ink2)">${rs.filter(r => r.is_deal).length} affaire(s)</div></div>`;
+    }).join("")}` : `<p class="empty">Pas encore assez d'annonces pour situer les prix.</p>`;
+
+  // à vérifier
+  const rev = list.filter(r => r.status === "à vérifier").sort((a, b) => b.deal_score - a.deal_score);
+  const pr = $("#p-review");
+  pr.innerHTML = `<p class="sub">Rentables sur le papier mais avec un signal à contrôler avant d'acheter. Les annonces exclues, elles, n'apparaissent nulle part.</p>`
+    + (rev.length ? `<div class="grid">${rev.slice(0, 24).map(r => card(r, true)).join("")}</div>` : `<p class="empty">Rien à vérifier pour l'instant.</p>`);
+  fillThumbs(pr);
+  calc();
+}
+
+function calc() {
+  if (!data) return;
+  const f = data.settings.fees, r = data.settings.resale;
+  const p = +$("#cPrice").value || 0, size = $("#cSize").value, resale = +$("#cResale").value || 0, target = +$("#cTarget").value || 0;
+  const fee = f.buyer_fee_fixed + f.buyer_fee_pct * p, ship = f.shipping[size] ?? f.shipping.moyen, cost = p + fee + ship;
+  const soc = S.f.pro ? 0.123 : 0, net = resale * (1 - soc) - r.packaging_cost - r.boost_cost, margin = net - cost;
+  const maxBuy = Math.max(0, (net - f.buyer_fee_fixed - ship - target) / (1 + f.buyer_fee_pct));
+  const lines = [["Prix de l'article", -p], [`Frais Vinted (${eur(f.buyer_fee_fixed)} + ${Math.round(f.buyer_fee_pct * 100)} %)`, -fee], ["Livraison", -ship],
+    ["Coût total d'achat", -cost, 1], ["Prix de revente", resale], ["Cotisations sociales", -(resale * soc)], ["Emballage et boost", -(r.packaging_cost + r.boost_cost)], ["Marge nette", margin, 1]];
+  $("#cTable").innerHTML = `<tbody>${lines.map(([l, v, t]) => `<tr class="${t ? "tot" : ""}"><td>${l}</td><td class="num">${eur(v)}</td></tr>`).join("")}</tbody>`;
+  $("#cRes").innerHTML = `<div><span>Marge nette</span><b>${eur(margin)}</b></div><div><span>ROI</span><b>${pct(margin / cost)}</b></div><div><span>Prix max. pour ${eur(target, 0)} de marge</span><b>${eur(maxBuy)}</b></div>`;
+}
+
+function fillFilters() {
+  const opts = (el, vals, cur) => { el.innerHTML = `<option value="">Toutes</option>` + vals.map(v => `<option${v === cur ? " selected" : ""}>${esc(v)}</option>`).join(""); };
+  opts($("#fSearch"), data.searches.map(s => s.name), S.f.search);
+  opts($("#fCat"), [...new Set(data.searches.map(s => s.category))], S.f.cat);
+  $("#fMargin").value = num(S.f.margin) ?? data.settings.min_margin_eur;
+  $("#fRoi").value = num(S.f.roi) ?? Math.round(data.settings.min_roi * 100);
+  $("#fBudget").value = S.f.budget ?? "";
+  $("#fNew").checked = S.f.isNew; $("#fHot").checked = S.f.hot; $("#fReview").checked = S.f.review; $("#fPro").checked = S.f.pro;
+  $("#cTarget").value = num(S.f.margin) ?? data.settings.min_margin_eur;
+}
+
+// ---------- fichiers & processus ----------
+async function exists(p) { try { return await desktop.fs.exists(p); } catch (e) { return false; } }
+async function run(cmd, opts = {}) { return desktop.childProcess.exec(cmd, {timeout: 120000, ...opts}); }
+
+async function loadData() {
+  try {
+    const txt = await desktop.fs.readFile(J(S.repo, "data", "app_scan.json"), "utf8");
+    data = JSON.parse(txt);
+    thumbs.clear();
+    fillFilters();
+    show("#app", true);
+    render();
+    idleStatus();
+    return true;
+  } catch (e) {
+    if (!String(e.message).startsWith("ENOENT")) setStatus(`Impossible de lire les résultats : ${esc(e.message)}`);
+    return false;
+  }
+}
+
+async function scan() {
+  if (running || !desktop?.childProcess) return;
+  running = true; $("#scanBtn").disabled = true; setBar(0.02);
+  setStatus("Connexion à Vinted…");
+  const prevIds = new Set((data?.listings || []).map(l => l.id));
+  let buf = "", errTail = "", lastErr = "";
+  const log = [];
+  proc = desktop.childProcess.spawn(venvPy(), ["-m", "vinted_tracker", "scan", "--json", J("data", "app_scan.json"), "--thumbs", J("data", "thumbs"), "--progress-json"], {cwd: S.repo});
+  proc.stdout.on("data", chunk => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      try {
+        const m = JSON.parse(line);
+        if (m.progress !== undefined) { setBar(0.02 + 0.96 * m.progress); setStatus(`Scan en cours · ${esc(m.msg)}`); }
+        if (m.error) lastErr = m.error;
+      } catch (e) { log.push(line); }
+    }
+  });
+  proc.stderr.on("data", chunk => { errTail = (errTail + chunk).slice(-6000); });
+  proc.on("error", e => { lastErr = e.message; });
+  proc.on("exit", async code => {
+    running = false; proc = null; $("#scanBtn").disabled = false;
+    $("#scanLog").textContent = (errTail || "—").trim();
+    if (code === 0 && await loadData()) {
+      setBar(1); setTimeout(() => setBar(0), 1200);
+      notifyNew(prevIds);
+    } else {
+      setBar(0);
+      const tail = errTail.trim().split("\n").slice(-2).join(" ");
+      setStatus(`<span style="color:var(--bad)">Scan échoué :</span> ${esc(lastErr || tail || "code " + code)}`);
+    }
+  });
+}
+
+async function notifyNew(prevIds) {
+  // au tout premier scan, rien n'est « nouveau » : pas de badge ni de notification
+  const fresh = prevIds.size ? rows.filter(r => r.is_deal && !prevIds.has(r.id) && r.margin >= (num(S.notify) ?? 15)).sort((a, b) => b.margin - a.margin) : [];
+  desktop.app?.dock.setBadge(fresh.length ? String(fresh.length) : "").catch(() => {});
+  if (!fresh.length || !prevIds.size || !desktop.notification) return;
+  try {
+    if ((await desktop.permissions.state("notifications")) !== "granted") return;
+    const b = fresh[0];
+    await desktop.notification.show({body: `${fresh.length} nouvelle(s) bonne(s) affaire(s). Meilleure : ${b.title} — ${eur(b.price, 0)}, marge ${eur(b.margin, 0)}`.slice(0, 300)});
+  } catch (e) {}
+}
+
+// ---------- installation du scanner ----------
+const STEPS = [["python", "Python 3", "Trouver Python sur ce PC"], ["repo", "Code du scanner", `Télécharger ${REPO_URL}`], ["venv", "Environnement", "Créer un environnement isolé"], ["deps", "Dépendances", "Installer curl_cffi, pandas…"]];
+function stepState(states) {
+  $("#steps").innerHTML = STEPS.map(([k, t, d], i) => {
+    const s = states[k] || "";
+    return `<li class="${s}"><span class="ic">${s === "ok" ? "✓" : s === "err" ? "!" : i + 1}</span><div><b>${t}</b><small>${esc(states[k + "_msg"] || d)}</small></div></li>`;
+  }).join("");
+}
+function slog(t) { const el = $("#setupLog"); show("#setupLog", true); el.textContent += t + "\n"; el.scrollTop = el.scrollHeight; }
+
+async function findPython() {
+  for (const c of win ? ["py -3", "python", "python3"] : ["python3", "python"]) {
+    try {
+      const r = await run(`${c} --version`, {timeout: 20000});
+      const out = (r.stdout + r.stderr).trim();
+      const m = out.match(/Python 3\.(\d+)/);
+      if (r.code === 0 && m && +m[1] >= 9) return {cmd: c, version: out};
+    } catch (e) {}
+  }
+  return null;
+}
+
+async function install() {
+  $("#setupBtn").disabled = true;
+  const st = {};
+  const step = (k, s, msg) => { st[k] = s; if (msg) st[k + "_msg"] = msg; stepState(st); };
+  try {
+    const granted = await desktop.permissions.request(["full-access", "notifications"]);
+    if (granted["full-access"] !== "granted") throw new Error("L'app a besoin de l'accès complet pour lancer le scanner. Clique à nouveau et choisis Autoriser.");
+    if (!home) home = await desktop.os.homedir();
+    if (!S.repo) { S.repo = J(home, "vinted_tracker"); saveS(); }
+
+    step("python", "run", "Recherche de Python…");
+    const py = await findPython();
+    if (!py) { step("python", "err", "Python 3.9+ introuvable. Installe-le depuis python.org (coche « Add python.exe to PATH »), puis relance."); throw new Error("Python introuvable"); }
+    step("python", "ok", py.version);
+
+    step("repo", "run", "Téléchargement…");
+    if (await exists(J(S.repo, "vinted_tracker", "__init__.py"))) {
+      step("repo", "ok", `Déjà présent dans ${S.repo}`);
+    } else {
+      const git = await run("git --version", {timeout: 20000}).catch(() => ({code: 1}));
+      let r;
+      if (git.code === 0) {
+        r = await run(`git clone --depth 1 ${REPO_URL} ${q(S.repo)}`, {timeout: 300000});
+      } else {
+        // pas de git : Python télécharge l'archive du dépôt
+        const script = `import io,os,shutil,urllib.request,zipfile;d=r'${S.repo}';z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen('${REPO_URL}/archive/refs/heads/main.zip').read()));t=d+'_tmp';z.extractall(t);shutil.move(os.path.join(t,z.namelist()[0].split('/')[0]),d);shutil.rmtree(t)`;
+        r = await run(`${py.cmd} -c "${script}"`, {timeout: 300000});
+      }
+      slog(((r.stdout || "") + (r.stderr || "")).trim());
+      if (!(await exists(J(S.repo, "vinted_tracker", "__init__.py")))) { step("repo", "err", "Téléchargement impossible (voir le journal)."); throw new Error("dépôt"); }
+      step("repo", "ok", `Installé dans ${S.repo}`);
+    }
+
+    step("venv", "run", "Création…");
+    if (!(await exists(venvPy()))) {
+      const r = await run(`${py.cmd} -m venv ${q(J(S.repo, ".venv"))}`, {timeout: 180000});
+      slog((r.stdout + r.stderr).trim());
+    }
+    if (!(await exists(venvPy()))) { step("venv", "err", "Création de l'environnement impossible."); throw new Error("venv"); }
+    step("venv", "ok", "Prêt");
+
+    step("deps", "run", "Installation (1 à 2 min)…");
+    const req = (await exists(J(S.repo, "requirements-scan.txt"))) ? "requirements-scan.txt" : "requirements.txt";
+    const r = await run(`${q(venvPy())} -m pip install --disable-pip-version-check -q -r ${q(J(S.repo, req))}`, {timeout: 900000});
+    slog((r.stdout + r.stderr).trim().slice(-3000));
+    if (r.code !== 0) { step("deps", "err", "Échec de l'installation (voir le journal)."); throw new Error("pip"); }
+    step("deps", "ok", "Installées");
+
+    show("#setup", false);
+    ready();
+    scan();
+  } catch (e) {
+    setStatus(`Installation interrompue : ${esc(e.message)}`);
+    $("#setupBtn").disabled = false;
+    $("#setupBtn").textContent = "Réessayer";
+  }
+}
+
+// ---------- démarrage ----------
+function ready() {
+  $("#scanBtn").disabled = false;
+  $("#sRepo").value = S.repo; $("#sInterval").value = String(S.interval); $("#sNotify").value = S.notify;
+  clearInterval(timer);
+  timer = setInterval(() => {
+    idleStatus();
+    if (!running && S.interval && (!data || (Date.now() - new Date(data.generated_at).getTime()) / 60000 >= S.interval)) scan();
+  }, 60000);
+}
+
+async function isInstalled() { return (await exists(J(S.repo, "vinted_tracker", "__init__.py"))) && (await exists(venvPy())); }
+
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#0b5d63"; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill();
+  g.strokeStyle = "#fff"; g.lineWidth = 16; g.lineJoin = "round";
+  g.beginPath(); g.moveTo(70, 77); g.lineTo(141, 77); g.lineTo(192, 128); g.lineTo(128, 192); g.lineTo(70, 134); g.closePath(); g.stroke();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(109, 109, 14, 0, Math.PI * 2); g.fill();
+  return c.toDataURL("image/png");
+}
+
+async function start() {
+  desktop = await claude.use("desktop");
+  if (!desktop?.fs) {
+    show("#outside", true); setStatus("Disponible comme app de bureau.");
+    const state = await desktop?.install?.state().catch(() => "unavailable");
+    const b = $("#outsideBtn");
+    if (state === "available" || (state === "installed" && desktop.install.open)) {
+      show("#outsideBtn", true);
+      b.textContent = state === "installed" ? "Ouvrir l'app" : "Installer l'app";
+      b.onclick = async () => {
+        const res = await desktop.install[state === "installed" ? "open" : "request"]().catch(e => e.message);
+        $("#outsideMsg").textContent = res === "installed" ? "Installation lancée : ouvre ensuite Vinted Tracker depuis tes applications." : "";
+      };
+    } else {
+      $("#outsideMsg").textContent = "Ouvre cette page dans l'app Claude pour Windows ou Mac pour l'installer.";
+    }
+    return;
+  }
+  desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+  desktop.window.setOptions({width: 1280, height: 860, minWidth: 720, minHeight: 560}).catch(() => {});
+  win = (await desktop.os.platform()) === "win32";
+  sep = win ? "\\" : "/";
+
+  const fa = await desktop.permissions.state("full-access").catch(() => "unavailable");
+  if (fa === "granted") {
+    home = await desktop.os.homedir().catch(() => "");
+    if (!S.repo && home) { S.repo = J(home, "vinted_tracker"); saveS(); }
+    if (S.repo && await isInstalled()) {
+      ready();
+      const had = await loadData();
+      if (!had) { setStatus("Scanner installé. Premier scan…"); scan(); }
+      else if (S.interval && (Date.now() - new Date(data.generated_at).getTime()) / 60000 >= S.interval) scan();
+      return;
+    }
+  }
+  // première fois : installation guidée
+  show("#setup", true); stepState({});
+  setStatus("Installation du scanner nécessaire.");
+  if (fa === "denied") {
+    $("#setupText").textContent = "L'accès complet a été refusé. Il est nécessaire pour lancer le scanner Python sur ce PC : réactive-le dans les autorisations de l'app.";
+    $("#setupBtn").textContent = "Ouvrir les autorisations";
+    $("#setupBtn").onclick = () => desktop.permissions.manage().then(() => location.reload()).catch(() => {});
+  } else if (fa === "unavailable") {
+    $("#setupText").textContent = "L'accès complet n'est pas disponible pour cette app sur ce compte : elle ne peut pas lancer le scanner.";
+    show("#setupBtn", false);
+  } else {
+    $("#setupBtn").onclick = install;
+  }
+}
+
+// ---------- événements ----------
+$("#scanBtn").onclick = scan;
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav.tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("hide", p.id !== "p-" + tab));
+});
+const bindF = (id, key, kind) => $(id).addEventListener(kind === "chk" ? "change" : "input", e => {
+  const v = kind === "chk" ? e.target.checked : kind === "num" ? (e.target.value === "" ? null : +e.target.value) : e.target.value;
+  S.f[key] = v; saveS(); render();
+});
+bindF("#fSearch", "search"); bindF("#fCat", "cat"); bindF("#fMargin", "margin", "num"); bindF("#fRoi", "roi", "num"); bindF("#fBudget", "budget", "num");
+bindF("#fNew", "isNew", "chk"); bindF("#fHot", "hot", "chk"); bindF("#fReview", "review", "chk"); bindF("#fPro", "pro", "chk");
+["#cPrice", "#cSize", "#cResale", "#cTarget"].forEach(id => $(id).addEventListener("input", calc));
+$("#p-deals").addEventListener("click", e => {
+  const th = e.target.closest("th[data-sort]"); if (!th) return;
+  const k = th.dataset.sort; sortDir = k === sortKey ? -sortDir : (k === "title" || k === "search_name" ? 1 : -1); sortKey = k; render();
+});
+$("#sSave").onclick = () => {
+  S.repo = $("#sRepo").value.trim() || S.repo; S.interval = +$("#sInterval").value; S.notify = +$("#sNotify").value || 0; saveS();
+  $("#sMsg").textContent = "Réglages enregistrés."; idleStatus();
+};
+$("#sUpdate").onclick = async () => {
+  $("#sMsg").textContent = "Mise à jour…";
+  const r = await run(`git -C ${q(S.repo)} pull --ff-only`, {timeout: 120000}).catch(e => ({code: 1, stderr: e.message}));
+  if (r.code === 0) await run(`${q(venvPy())} -m pip install --disable-pip-version-check -q -r ${q(J(S.repo, "requirements-scan.txt"))}`, {timeout: 600000}).catch(() => {});
+  $("#sMsg").textContent = r.code === 0 ? "Scanner à jour." : `Mise à jour impossible : ${(r.stderr || r.stdout || "").trim().slice(0, 200)}`;
+};
+$("#sOpen").onclick = () => desktop?.shell?.openPath(S.repo).catch(e => { $("#sMsg").textContent = e.message; });
+$("#sReinstall").onclick = () => { show("#setup", true); stepState({}); $("#setupBtn").disabled = false; $("#setupBtn").onclick = install; window.scrollTo(0, 0); };
+
+start().catch(e => setStatus(`Erreur au démarrage : ${esc(e.message)}`));
+}
+</script>
+</body>
+</html>

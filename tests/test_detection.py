@@ -202,3 +202,17 @@ def test_two_successive_scans_track_first_seen(tmp_path):
     # les 60 annonces apparues au 2e scan ont un âge réel ; celles du 1er scan, non
     assert df["age_hours"].notna().sum() == 60
     assert len(load_first_seen(tmp_path / "first_seen.parquet")) == len({l.id for l in ls})
+
+
+def test_app_export(tmp_path):
+    import json
+    from fake_listings import generate_demo
+    from vinted_tracker.app_export import export_for_app
+    df = analyze(generate_demo(CFG), CFG)
+    df["scan_id"] = "20261214T080000Z"
+    counts = export_for_app(df, "vinted", CFG, tmp_path / "app.json", None, set())
+    data = json.loads((tmp_path / "app.json").read_text(encoding="utf-8"))
+    assert counts["shown"] == len(data["listings"]) and counts["excluded"] > 0
+    assert all(l["status"] != "exclu" for l in data["listings"])     # exclusions jamais exportées
+    assert data["settings"]["fees"]["buyer_fee_pct"] == 0.05
+    assert {"margin", "deal_score", "thumb", "is_new", "demand_level"} <= set(data["listings"][0])

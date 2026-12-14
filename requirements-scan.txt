@@ -1,0 +1,6 @@
+# Dépendances minimales du scanner (utilisées par l'app Claude sur le PC)
+pandas>=2.2
+numpy>=1.26
+pyyaml>=6.0
+pyarrow>=15.0
+curl_cffi>=0.7
